@@ -39,11 +39,12 @@ module_run() {
     # (handles inline data: maps and relative/absolute .map refs), and also try
     # the conventional "<url>.map" when no reference exists. Reconstructed
     # sources are written per-URL so replays can skip completed work.
-    cat "$SM_URLS" | xargs -P8 -I{} bash -c '
-        url="{}"
+    cat "$SM_URLS" | xargs -d '\n' -P8 -I{} bash -c '
+        url="$1"
+        [ -n "$url" ] || exit 0
         hash=$(echo -n "$url" | md5sum | cut -d" " -f1)
-        recon="'"${DIRS[JS_RECONSTRUCTED]}"'/${hash}"
-        maps="'"${DIRS[JS_SOURCEMAPS]}"'"
+        recon="$2/${hash}"
+        maps="$3"
 
         # Skip if already reconstructed (idempotent replay).
         if [ -d "$recon" ] && [ -n "$(ls -A "$recon" 2>/dev/null)" ]; then
@@ -64,7 +65,7 @@ module_run() {
                 rm -f "$mapfile"
             fi
         fi
-    ' 2>/dev/null || true
+    ' _ {} "${DIRS[JS_RECONSTRUCTED]}" "${DIRS[JS_SOURCEMAPS]}" 2>/dev/null || true
 
     # Count what was recovered.
     local recon_targets src_files

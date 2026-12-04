@@ -164,14 +164,15 @@ module_run() {
 
         # Download in parallel, mirroring js_download's fetch and header format
         # so downstream modules (linkfinder, secret_scan) treat them identically.
-        cat "$to_download" | xargs -P10 -I{} bash -c '
-            url="{}"
+        cat "$to_download" | xargs -d '\n' -P10 -I{} bash -c '
+            url="$1"
+            [ -n "$url" ] || exit 0
             hash=$(echo -n "$url" | md5sum | cut -d" " -f1)
-            outfile="'"${DIRS[JS_DOWNLOADED]}"'/${hash}.js"
+            outfile="$2/${hash}.js"
             [ -f "$outfile" ] && exit 0
             content=$(wget -q --no-check-certificate --retry-connrefused --wait=1 --random-wait --timeout=5 --tries=2 -O - "$url")
             [ -n "$content" ] && { echo "// Original URL: $url"; echo "$content"; } > "$outfile"
-        ' 2>/dev/null || true
+        ' _ {} "${DIRS[JS_DOWNLOADED]}" 2>/dev/null || true
 
         # Record only the URLs that actually produced a file (non-empty 200s).
         while IFS= read -r url; do
