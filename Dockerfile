@@ -117,11 +117,11 @@ RUN set -ex && \
 # ============================================
 # Install Rust
 # ============================================
-# NOTE: rustup toolchain floats on "stable". x8 below is version-pinned; we do
-# NOT pass --locked because x8's shipped Cargo.lock pins an ancient `time` crate
-# that fails to compile on current rustc. Cargo still verifies registry checksums
-# for every resolved dep. Pin a toolchain here for fully reproducible Rust builds.
-RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+# NOTE: toolchain is pinned to 1.79.0. x8 4.3.2 resolves `time` 0.3.22, which
+# fails to compile on rustc >= 1.80 (E0282 type inference regression). 1.79 is
+# the newest toolchain that builds it, which also lets us install with --locked
+# (x8's shipped Cargo.lock) for a reproducible build. Bump together with x8.
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.79.0
 
 # ============================================
 # Install Chromium with multi-arch support
@@ -279,7 +279,7 @@ RUN NOKOGIRI_USE_SYSTEM_LIBRARIES=1 gem install wpscan -v 3.8.28 && \
 # ============================================
 RUN set -ex && \
     export PATH="/root/.cargo/bin:$PATH" && \
-    cargo install x8 --version 4.3.2 && \
+    cargo install x8 --version 4.3.2 --locked && \
     echo "Rust tools installed"
 
 # ============================================
