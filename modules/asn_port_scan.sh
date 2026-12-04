@@ -30,9 +30,10 @@ module_run() {
 
     # Extract web servers from ASN scan
     if [[ -f "${DIRS[ASN_SMAP]}/open_ports.gnmap" ]]; then
-        grep -E "443|80" "${DIRS[ASN_SMAP]}/open_ports.gnmap" | \
-            awk '/Host:/ {if ($3 ~ /\(/) {print $2, $3} else {print $2, "(No domain)"}}' | \
-            sed 's/[()]//g' > "${DIRS[ASN]}/${FILES[ASN_WEBSERVERS]}" || true
+        # IPs with exactly port 80 or 443 open ("<ip> <host|No domain>")
+        gnmap_open_ports "${DIRS[ASN_SMAP]}/open_ports.gnmap" \
+            | awk '$2 == 80 || $2 == 443 { print $1, ($3 == "-" ? "No domain" : $3) }' \
+            | sort -u > "${DIRS[ASN]}/${FILES[ASN_WEBSERVERS]}" || true
     fi
 
     # Count results

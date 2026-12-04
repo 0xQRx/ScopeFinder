@@ -31,6 +31,8 @@ init_dirs() {
     DIRS[SHODAN_ARTIFACTS]="${domain}/shodan/artifacts"
     DIRS[JS_DOWNLOADED]="${domain}/urls/artifacts/downloaded_js_files"
     DIRS[JS_ENDPOINTS]="${domain}/urls/artifacts"
+    DIRS[JS_SOURCEMAPS]="${domain}/urls/artifacts/js_sourcemaps"
+    DIRS[JS_RECONSTRUCTED]="${domain}/urls/artifacts/js_reconstructed_sources"
     DIRS[PARAMETERS]="${domain}/urls/parameters"
     DIRS[ASN]="${domain}/asn"
     DIRS[ASN_SMAP]="${domain}/asn/smap_results"
@@ -43,6 +45,9 @@ init_dirs() {
     DIRS[API_DOCS]="${domain}/api_docs"
     DIRS[API_DOCS_SPECS]="${domain}/api_docs/specs"
     DIRS[SUBDOMAIN_TAKEOVER]="${domain}/subdomain_takeover"
+    DIRS[SUMMARIES]="${domain}/summaries"
+    DIRS[RESOLVERS]="${domain}/resolvers"
+    DIRS[IP_LOOKUP]="${domain}/ip_lookup"           # IP targets only (lib/ip_target.sh)
 
     # Downloaded/raw data directories (in urls/artifacts to match original)
     DIRS[DOWNLOADED_DATA]="${domain}/urls/artifacts/downloaded_data"
@@ -75,8 +80,15 @@ declare -A FILES=(
     [LIVE_URLS_WITH_PARAMS]="live_urls_with_params_uniq.txt"
     [LIVE_URLS_WITHOUT_PARAMS]="live_urls_without_params_uniq.txt"
     [JS_ENDPOINTS]="js_endpoints.txt"
+    [JS_CHUNK_URLS]="js_chunk_urls.txt"
     [OPEN_PORTS]="open_ports.txt"
     [WEB_SERVERS]="webservers.txt"
+    [OPEN_PORTS_BY_HOST]="open_ports_by_host.txt"
+    [CDN_HOSTS]="cdn_hosts.txt"
+    [CDN_IPS]="cdn_ips.txt"
+    [LIVE_WEB_SERVICES]="live_web_services.txt"
+    [IP_CONFIRMED_NAMES]="confirmed.txt"
+    [IP_STALE_NAMES]="stale.txt"
     [ASN_RANGES]="asn_ip_ranges.txt"
     [HTTPX_OUTPUT]="httpx_output.txt"
     [PARAMETERS]="uniq_params.txt"
@@ -116,6 +128,11 @@ declare -A FILES=(
     [GRAPHQL_ENDPOINTS]="graphql_endpoints.txt"
     [API_DOCS_ENDPOINTS]="api_docs_endpoints.txt"
     [TAKEOVER_RESULTS]="takeover_results.txt"
+    [RUN_SUMMARY]="summary.json"
+    [RUN_DIFF]="diff.json"
+    [RUN_EXPORT]="export.json"
+    [RESOLVERS]="resolvers.txt"
+    [RESOLVERS_RAW]="resolvers_raw.txt"
 )
 
 # Tool-specific proxy configurations

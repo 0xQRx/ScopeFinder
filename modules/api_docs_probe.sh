@@ -10,7 +10,7 @@ module_init() {
     mkdir -p "${DIRS[API_DOCS_SPECS]}"
 
     # Resolve optional input sources (all optional; warn + continue)
-    LIVE_SUBS="${DIRS[SUBDOMAINS]}/${FILES[LIVE_SUBDOMAINS]}"
+    LIVE_SUBS="$(live_web_targets_file)"  # live_web_services.txt, else live_subdomains.txt
     URL_SOURCES=(
         "${DIRS[URLS_ARTIFACTS]}/${FILES[CRAWLED_URLS]}"
         "${DIRS[URLS_ARTIFACTS]}/${FILES[COLLECTED_URLS]}"
@@ -94,6 +94,17 @@ slugify_endpoint() {
     local url="$1"
     local stripped="${url#*://}"
     echo "$stripped" | sed -E 's/[^A-Za-z0-9._-]/_/g' | sed -E 's/_+/_/g;s/^_//;s/_$//'
+}
+
+# Output path for a saved spec: <slug>.<ext>, without doubling the extension
+# when the URL already ends in it (".../openapi.json" -> *_openapi.json, not
+# *_openapi.json.json). Only an identical suffix is dropped, so openapi.yaml
+# served as JSON still gets a distinct name from openapi.json.
+spec_out_path() {
+    local slug="$1" ext="$2"
+    [[ "$ext" == "yaml" && "$slug" == *.yml ]] && slug="${slug%.yml}"
+    slug="${slug%.${ext}}"
+    printf '%s/%s.%s' "${DIRS[API_DOCS_SPECS]}" "$slug" "$ext"
 }
 
 # Decide whether a response body is an OpenAPI/Swagger/AsyncAPI spec document.
@@ -187,8 +198,9 @@ module_run() {
     log_info "Harvested $harvested API-docs indicator(s) from URL sources"
 
     # --- Discovery B: ACTIVE PROBE common paths on each live subdomain ---
-    # live_subdomains.txt holds bare hostnames (e.g. api.example.com); crawl entries
-    # are full URLs. Accept both: prepend https:// to scheme-less hosts.
+    # LIVE_SUBS is live_web_services.txt (origins, may carry a :port) or, on older
+    # runs / --app, live_subdomains.txt (bare hostnames). Accept both: prepend
+    # https:// to scheme-less hosts.
     if check_file "$LIVE_SUBS"; then
         while IFS= read -r base; do
             [[ -n "$base" ]] || continue
@@ -277,7 +289,7 @@ module_run() {
             # Save the spec document (JSON if it looks like JSON, else YAML)
             local ext="yaml"
             case "$body" in *'"openapi"'*|*'"swagger"'*|*'"asyncapi"'*) ext="json";; esac
-            printf '%s' "$body" > "${DIRS[API_DOCS_SPECS]}/${slug}.${ext}"
+            printf '%s' "$body" > "$(spec_out_path "$slug" "$ext")"
             echo -e "${candidate}\tspec" >> "$confirmed_file"
             ((spec_count++)) || true
             # Harvested hit always skips this host's active probing; active hit does
@@ -316,7 +328,7 @@ module_run() {
                     [[ -n "$spec_slug" ]] || spec_slug="endpoint"
                     spec_ext="yaml"
                     case "$spec_body" in *'"openapi"'*|*'"swagger"'*|*'"asyncapi"'*) spec_ext="json";; esac
-                    printf '%s' "$spec_body" > "${DIRS[API_DOCS_SPECS]}/${spec_slug}.${spec_ext}"
+                    printf '%s' "$spec_body" > "$(spec_out_path "$spec_slug" "$spec_ext")"
                     echo -e "${spec_url}\tspec" >> "$confirmed_file"
                     ((spec_count++)) || true
                 fi

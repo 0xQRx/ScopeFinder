@@ -11,7 +11,7 @@ module_init() {
     mkdir -p "${DIRS[GRAPHQL_SDL]}"
 
     # Resolve optional input sources (all optional; warn + continue)
-    LIVE_SUBS="${DIRS[SUBDOMAINS]}/${FILES[LIVE_SUBDOMAINS]}"
+    LIVE_SUBS="$(live_web_targets_file)"  # live_web_services.txt, else live_subdomains.txt
     URL_SOURCES=(
         "${DIRS[URLS_ARTIFACTS]}/${FILES[CRAWLED_URLS]}"
         "${DIRS[URLS_ARTIFACTS]}/${FILES[COLLECTED_URLS]}"
@@ -137,9 +137,9 @@ module_run() {
     log_info "Harvested $harvested GraphQL indicator(s) from URL sources"
 
     # --- Discovery B: ACTIVE PROBE common paths on each live subdomain ---
-    # live_subdomains.txt holds bare hostnames (e.g. api.example.com),
-    # but crawl/waymore entries are full URLs. Accept both: prepend https:// to
-    # scheme-less hosts so each host is probed at every common GraphQL path.
+    # LIVE_SUBS is live_web_services.txt (origins like https://api.example.com:8443)
+    # or, on older runs / --app, live_subdomains.txt (bare hostnames). Accept both:
+    # prepend https:// to scheme-less hosts so each is probed at every common path.
     if check_file "$LIVE_SUBS"; then
         while IFS= read -r base; do
             [[ -n "$base" ]] || continue
@@ -266,11 +266,11 @@ module_run() {
         [[ -n "$slug" ]] || slug="endpoint"
 
         # Security audit (JSON report to stdout)
-        graphql-cop -t "$ep" -o json > "${DIRS[GRAPHQL_COP]}/${slug}.json" 2>>"$cop_err" || true
+        graphql-cop -t "$ep" -o json </dev/null > "${DIRS[GRAPHQL_COP]}/${slug}.json" 2>>"$cop_err" || true
 
         # SDL export (tool writes file only when introspection is enabled)
         local sdl_file="${DIRS[GRAPHQL_SDL]}/${slug}.gql"
-        graphql-cop -t "$ep" --export-schema "$sdl_file" >/dev/null 2>&1 || true
+        graphql-cop -t "$ep" --export-schema "$sdl_file" </dev/null >/dev/null 2>&1 || true
 
         if check_file "$sdl_file"; then
             ((sdl_count++))

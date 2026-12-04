@@ -17,12 +17,34 @@ log_info() {
     echo -e "${DIM}[$(date +'%Y-%m-%d %H:%M:%S')]${NC} ${CYAN}[INFO]${NC} $*"
 }
 
+# Name of the module currently executing, set by the MODULE wrapper so that
+# warnings and errors can be attributed to the module that produced them.
+CURRENT_MODULE=""
+
+# Record a warning/error against the current module (best-effort, never fails
+# the caller even under 'set -e'). Each module's issues accumulate in a
+# <module>.warnings file inside the checkpoints dir, which --status, the
+# end-of-run aggregate, and summary.json all read. This is what turns the
+# pervasive "|| true / 2>/dev/null" swallowing into something visible: a tool
+# that warns (or a module that notices empty output) leaves a durable trace
+# instead of silently checkpointing as a clean "completed".
+_record_issue() {
+    local level="$1"; shift
+    local dir="${DIRS[CHECKPOINTS_DIR]:-}"
+    [[ -n "$dir" && -d "$dir" ]] || return 0
+    printf '[%s] [%s] %s\n' "$(date +'%Y-%m-%d %H:%M:%S')" "$level" "$*" \
+        >> "${dir}/${CURRENT_MODULE:-_main}.warnings" 2>/dev/null || true
+    return 0
+}
+
 log_error() {
     echo -e "${DIM}[$(date +'%Y-%m-%d %H:%M:%S')]${NC} ${RED}[ERROR]${NC} $*" >&2
+    _record_issue ERROR "$*"
 }
 
 log_warn() {
     echo -e "${DIM}[$(date +'%Y-%m-%d %H:%M:%S')]${NC} ${YELLOW}[WARN]${NC} $*"
+    _record_issue WARN "$*"
 }
 
 log_debug() {
@@ -98,6 +120,87 @@ check_file() {
     [[ -f "$file" && -s "$file" ]]
 }
 
+# Assert that a step produced output. If the expected file is missing or empty,
+# emit a recorded warning (so it surfaces at run end) and return non-zero so the
+# caller can branch. Use this after a tool that is expected to produce results
+# to catch silent crashes that would otherwise checkpoint as a clean completion.
+check_output() {
+    local file=$1
+    local label="${2:-$(basename "$file")}"
+    if [[ ! -s "$file" ]]; then
+        log_warn "${label}: produced no output (missing or empty: ${file})"
+        return 1
+    fi
+    return 0
+}
+
+# Run xnLinkFinder on a single input (file, directory, or URL).
+#   run_xnlinkfinder <input> [xnLinkFinder args...]
+# xnLinkFinder ignores -i entirely whenever stdin is not a TTY and reads its
+# input from stdin instead - so under any non-interactive run (cron/CI, a
+# `docker run` without -t, a piped invocation) `-i <dir>` silently processes
+# nothing and every output file comes back empty. Passing the input on stdin
+# is the one form that behaves identically with or without a TTY.
+run_xnlinkfinder() {
+    local input="$1"; shift
+    printf '%s\n' "$input" | xnLinkFinder "$@"
+}
+
+# Parse open TCP ports out of an smap/nmap grepable (.gnmap) file.
+# Prints one "<ip> <port> <hostname|->" line per open TCP port.
+#
+# Ports are matched exactly from the "Ports:" field, never by substring on the
+# whole line (a bare grep for "80" also hits 8080, 1800, or an IP like 10.0.80.5).
+# Entries are found as "<port>/open/tcp" tokens at the start of the field or
+# after ", ", so product/version text that contains commas can't split an entry.
+#
+# NOTE on <hostname>: for smap this is the first hostname *Shodan* has on record
+# for the IP, not the name we asked about, and smap only reports each IP once
+# even when several input names share it. Use it only as an in-scope fallback;
+# see build_open_ports_by_host() for the authoritative host -> port mapping.
+gnmap_open_ports() {
+    local gnmap="$1"
+    [[ -f "$gnmap" ]] || return 0
+    awk '
+        /^Host: / && index($0, "Ports:") {
+            ip = $2
+            host = "-"
+            if (match($0, /^Host: [^ ]+ \([^)]*\)/)) {
+                h = substr($0, RSTART, RLENGTH)
+                sub(/^Host: [^ ]+ \(/, "", h); sub(/\)$/, "", h)
+                if (h != "") host = h
+            }
+            ports = substr($0, index($0, "Ports:") + 6)
+            sub(/^[ \t]+/, "", ports)
+            while (match(ports, /(^|, )[0-9]+\/open\/tcp\//)) {
+                tok = substr(ports, RSTART, RLENGTH)
+                sub(/^, /, "", tok)
+                split(tok, f, "/")
+                print ip, f[1], host
+                ports = substr(ports, RSTART + RLENGTH)
+            }
+        }
+    ' "$gnmap" 2>/dev/null || true
+}
+
+# True if host $1 is the target domain or one of its subdomains.
+host_in_scope() {
+    local h="${1,,}" d="${DOMAIN,,}"
+    [[ "$h" == "$d" || "$h" == *."$d" ]]
+}
+
+# Path of the live web-target list for app-layer modules: live_web_services.txt
+# (scheme://host[:port], includes non-standard ports) when present, otherwise
+# live_subdomains.txt (bare hostnames, e.g. a run that predates the former).
+live_web_targets_file() {
+    local svc="${DIRS[SUBDOMAINS]}/${FILES[LIVE_WEB_SERVICES]}"
+    if [[ -s "$svc" ]]; then
+        echo "$svc"
+    else
+        echo "${DIRS[SUBDOMAINS]}/${FILES[LIVE_SUBDOMAINS]}"
+    fi
+}
+
 dedupe_file() {
     local file=$1
     if [[ -f "$file" ]]; then
@@ -122,11 +225,17 @@ MODULE() {
     fi
 
     echo -e "${CYAN}=========================================${NC}"
-    echo -e "${BOLD}${CYAN}Executing: ${module_name}${NC}"
+    local ptag; ptag="$(progress_tag)"
+    echo -e "${BOLD}${CYAN}Executing${ptag:+ ${ptag}}: ${module_name}${NC}"
     if [[ -n "${MODULE_DESC[$module_name]:-}" ]]; then
         echo -e "${DIM}Description: ${MODULE_DESC[$module_name]}${NC}"
     fi
     echo -e "${CYAN}=========================================${NC}"
+
+    # Attribute any warnings/errors emitted below to this module, and clear any
+    # stale record from a previous run so the count reflects only this run.
+    CURRENT_MODULE="$module_name"
+    rm -f "${DIRS[CHECKPOINTS_DIR]}/${module_name}.warnings"
 
     # Export environment for module
     export_env
@@ -149,11 +258,20 @@ MODULE() {
     # Run the module
     if module_run; then
         checkpoint_complete "$module_name"
-        echo -e "${GREEN}✓ Module completed: ${module_name}${NC}"
+        local warn_rec="${DIRS[CHECKPOINTS_DIR]}/${module_name}.warnings"
+        if [[ -s "$warn_rec" ]]; then
+            local warn_n
+            warn_n=$(grep -c . "$warn_rec" 2>/dev/null || true)
+            echo -e "${YELLOW}⚠ Module completed with ${warn_n} warning(s)/error(s): ${module_name} ($(progress_fmt_secs "$(progress_module_elapsed)"))${NC}"
+            echo -e "${DIM}  (details: ${warn_rec})${NC}"
+        else
+            echo -e "${GREEN}✓ Module completed: ${module_name} ($(progress_fmt_secs "$(progress_module_elapsed)"))${NC}"
+        fi
+        CURRENT_MODULE=""
         echo ""
         return 0
     else
-        echo -e "${RED}✗ Module failed: ${module_name}${NC}"
+        echo -e "${RED}✗ Module failed: ${module_name} ($(progress_fmt_secs "$(progress_module_elapsed)"))${NC}"
         # Run cleanup if defined
         if declare -f module_cleanup >/dev/null; then
             module_cleanup

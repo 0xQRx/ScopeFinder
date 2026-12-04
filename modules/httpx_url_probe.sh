@@ -28,7 +28,8 @@ filter_in_scope_urls() {
     grep -E '\[.*200.*\]' "$input_file" 2>/dev/null | grep -v "Burp Suite" | while read -r line; do
         # Extract original URL and host
         local original_url=$(echo "$line" | awk '{print $1}')
-        local original_host=$(echo "$original_url" | sed -E 's#^https?://([^/@]*@)?##' | cut -d/ -f1)
+        # Host without userinfo or :port (a URL on a non-standard port is still in scope)
+        local original_host=$(echo "$original_url" | sed -E 's#^https?://([^/@]*@)?##; s#[/?\#].*##; s#:[0-9]+$##')
 
         # Extract status codes
         local status_codes=$(echo "$line" | grep -oP '\[\K[^\]]+(?=\])' | head -n1)
@@ -40,7 +41,7 @@ filter_in_scope_urls() {
         else
             # Extract final redirected URL
             local final_url=$(echo "$line" | grep -oP '\[https?://[^\]]+\]' | tail -n1 | tr -d '[]')
-            local final_host=$(echo "$final_url" | sed -E 's#^https?://([^/@]*@)?##' | cut -d/ -f1)
+            local final_host=$(echo "$final_url" | sed -E 's#^https?://([^/@]*@)?##; s#[/?\#].*##; s#:[0-9]+$##')
 
             if [[ "$original_host" == "$DOMAIN" || "$original_host" == *.$DOMAIN ]]; then
                 if [[ "$final_host" == "$DOMAIN" || "$final_host" == *.$DOMAIN ]]; then

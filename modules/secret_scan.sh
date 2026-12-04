@@ -14,6 +14,9 @@ module_init() {
     [[ -d "${DIRS[JS_DOWNLOADED]}" ]] && SCAN_TARGETS["downloaded_js"]="${DIRS[JS_DOWNLOADED]}"
     [[ -d "${DIRS[WAYMORE_DATA]}" ]] && SCAN_TARGETS["waymore"]="${DIRS[WAYMORE_DATA]}"
     [[ -d "${DIRS[KATANA_DATA]}" ]] && SCAN_TARGETS["katana"]="${DIRS[KATANA_DATA]}"
+    # Reconstructed original sources (from js_sourcemap) carry sourcesContent and
+    # unminified code, a high-signal target for secret scanning.
+    [[ -d "${DIRS[JS_RECONSTRUCTED]}" ]] && SCAN_TARGETS["reconstructed_js"]="${DIRS[JS_RECONSTRUCTED]}"
 }
 
 module_run() {
@@ -83,7 +86,12 @@ module_run() {
         done
 
         # Combine all trufflehog results
-        cat "${DIRS[SECRETS_ARTIFACTS]}"/trufflehog_*.txt > "${DIRS[SECRETS]}/${FILES[TRUFFLEHOG_ALL]}" 2>/dev/null || true
+        # Drop trufflehog's per-run banner (printed even with zero findings, so
+        # trufflehog_all.txt was never empty and looked like it had results)
+        # and squeeze the leftover blank lines.
+        cat "${DIRS[SECRETS_ARTIFACTS]}"/trufflehog_*.txt 2>/dev/null \
+            | grep -v 'TruffleHog\. Unearth your secrets' \
+            | cat -s | sed '/./,$!d' > "${DIRS[SECRETS]}/${FILES[TRUFFLEHOG_ALL]}" || true
     else
         log_warn "trufflehog not found - skipping"
     fi

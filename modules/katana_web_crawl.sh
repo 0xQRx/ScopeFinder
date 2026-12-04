@@ -10,7 +10,7 @@ module_init() {
     mkdir -p "${DIRS[KATANA_DATA]}"
 
     # Get all live subdomains from service probe step
-    LIVE_SUBS="${DIRS[SUBDOMAINS]}/${FILES[LIVE_SUBDOMAINS]}"
+    LIVE_SUBS="$(live_web_targets_file)"  # live_web_services.txt, else live_subdomains.txt
 
     if ! check_file "$LIVE_SUBS"; then
         log_warn "No live subdomains found from previous step"
@@ -26,7 +26,7 @@ module_run() {
         return 0
     fi
 
-    log_info "Crawling $input_count live subdomains using Katana..."
+    log_info "Crawling $input_count live web targets using Katana..."
 
     # Get proxy flag
     local proxy_flag=$(get_proxy_flag "katana")
