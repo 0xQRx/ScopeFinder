@@ -201,8 +201,9 @@ live_web_targets_file() {
     fi
 }
 
-# Request rate toward the target, shared by httpx, katana and the JS fetch
-# modules (they run one after another, never at the same time).
+# Request rate toward the target for katana and the JS fetch modules (they
+# run one after another, never at the same time). httpx has its own setting,
+# SF_HTTPX_RATE (see httpx_rate_flags).
 #   SF_RATE_PER_MIN=120   max requests/minute; 0 = no limit (tool defaults)
 sf_rate_per_min() {
     local r="${SF_RATE_PER_MIN:-120}"
@@ -223,6 +224,16 @@ pd_rate_flags() {
     else
         echo "-rlm $rpm"
     fi
+}
+
+# Rate flag for httpx (all probes). Requests/second, default 75: half of
+# httpx's own default of 150. 0 = no flag (httpx default).
+#   SF_HTTPX_RATE=75
+httpx_rate_flags() {
+    local r="${SF_HTTPX_RATE:-75}"
+    [[ "$r" =~ ^[0-9]+$ ]] || r=75
+    (( r == 0 )) && return 0
+    echo "-rl $r"
 }
 
 # Pacing for the JS fetch modules (js_download, js_chunk_discovery,

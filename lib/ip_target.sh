@@ -84,7 +84,7 @@ ip_lookup_collect() {
             echo "${ip}:443"
             jq -r '.ports[]?' "$dir/internetdb.json" 2>/dev/null | head -n 30 | sed "s/^/${ip}:/"
         } | sort -u > "$dir/httpx_targets.txt"
-        httpx -l "$dir/httpx_targets.txt" -silent -json -tls-grab -cdn -timeout 10 -retries 1 $(pd_rate_flags) \
+        httpx -l "$dir/httpx_targets.txt" -silent -json -tls-grab -cdn -timeout 10 -retries 1 $(httpx_rate_flags) \
               -no-color </dev/null > "$dir/httpx.json" 2>/dev/null || true
         jq -r '(.tls.subject_cn // empty), (.tls.subject_an[]? // empty)' "$dir/httpx.json" 2>/dev/null \
             | _ip_clean_names > "$src/tls.txt" || true

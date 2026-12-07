@@ -63,7 +63,7 @@ module_run() {
         local with_count=$(wc -l < "$URLS_WITH")
         log_info "Probing $with_count URLs with parameters..."
 
-        httpx -status-code -list "$URLS_WITH" -fr -no-color $(pd_rate_flags) \
+        httpx -status-code -list "$URLS_WITH" -fr -no-color $(httpx_rate_flags) \
               -fs "Burp Suite" \
               -o "${DIRS[URLS_ARTIFACTS]}/${FILES[HTTPX_URLS_WITH_PARAMS_OUTPUT]}" \
               $proxy_flag > /dev/null 2>&1 || true
@@ -87,7 +87,7 @@ module_run() {
         local without_count=$(wc -l < "$URLS_WITHOUT")
         log_info "Probing $without_count URLs without parameters..."
 
-        httpx -status-code -list "$URLS_WITHOUT" -fr -no-color $(pd_rate_flags) \
+        httpx -status-code -list "$URLS_WITHOUT" -fr -no-color $(httpx_rate_flags) \
               -fs "Burp Suite" \
               -o "${DIRS[URLS_ARTIFACTS]}/${FILES[HTTPX_URLS_WITHOUT_PARAMS_OUTPUT]}" \
               $proxy_flag > /dev/null 2>&1 || true

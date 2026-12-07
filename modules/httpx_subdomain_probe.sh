@@ -59,7 +59,7 @@ module_run() {
           -sid 10 -ss -location \
           -fs "Burp Suite" \
           -o "${DIRS[HTTPX]}/${FILES[HTTPX_OUTPUT]}" \
-          -no-color $(pd_rate_flags) $proxy_flag > /dev/null 2>&1 || true
+          -no-color $(httpx_rate_flags) $proxy_flag > /dev/null 2>&1 || true
 
     # Move screenshots and responses if they exist
     if [[ -d "output/screenshot" ]]; then

@@ -423,16 +423,17 @@ every port on CDN hosts too (e.g. an app deliberately served on a CDN alternate 
 
 ### Request rate
 
-`SF_RATE_PER_MIN` (default `120`) caps requests per minute sent to the target by
-httpx (subdomain, URL, ASN and IP probes), katana and the JS fetch modules. These
-modules run one after another, so the cap is the most any of them sends at once.
-httpx and katana get it as `-rl <rate/60>` (rounded down), which spreads requests
-evenly; their per-minute flag `-rlm` is not used above 60/min because it lets the
-whole minute's budget go out in the first seconds. `SF_RATE_PER_MIN=0` removes
-the cap and leaves each tool on its own default.
+| Variable | Default | Applies to |
+|----------|---------|------------|
+| `SF_HTTPX_RATE` | `75` (requests/second) | httpx: subdomain, URL, ASN and IP probes. Half of httpx's own default of 150; at least 2-5 minutes per 10,000 URLs (more when servers respond slowly) |
+| `SF_RATE_PER_MIN` | `120` (requests/minute) | katana and the JS fetch modules |
 
-Lower rates make big scopes slow: at 120/min, httpx needs about 8 minutes per
-1,000 hosts or URLs.
+Both are passed as httpx/katana's per-second flag `-rl` (for `SF_RATE_PER_MIN`,
+`rate/60` rounded down), which spreads requests evenly. The per-minute flag `-rlm`
+is used only below 60/min: it refills its whole budget once a minute, so the
+minute's requests can all go out in the first seconds. `0` removes either limit
+and leaves the tools on their own defaults. The modules run one after another,
+so these caps are the most sent at any one time.
 
 ### JS chunks and source maps
 
