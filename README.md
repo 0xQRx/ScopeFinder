@@ -423,6 +423,14 @@ every port on CDN hosts too (e.g. an app deliberately served on a CDN alternate 
 
 ### JS chunks and source maps
 
+`js_download`, `js_chunk_discovery` and `js_sourcemap` fetch many files from the
+same few hosts, so they share one request budget:
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `SF_JS_THREADS` | `5` | Parallel fetch workers |
+| `SF_JS_RATE` | `10` | Max requests/second across all workers (same as katana's `-rl 10`); `0` = no limit |
+
 `js_chunk_discovery` fetches lazy-loaded JS chunks in two ways. It always fetches
 chunk paths that literally appear in a downloaded bundle. In bundles that contain
 the webpack runtime, it also guesses chunk filenames from the `{id:"hash"}` map

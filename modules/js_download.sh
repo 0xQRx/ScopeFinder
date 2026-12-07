@@ -48,7 +48,8 @@ module_run() {
     if [[ "$js_count" -gt 0 ]]; then
         log_info "Downloading $js_count JavaScript files..."
 
-        cat "${DIRS[JS_ENDPOINTS]}/${FILES[JS_ENDPOINTS]}" | xargs -d '\n' -P10 -I{} bash -c '
+        js_fetch_pacing
+        cat "${DIRS[JS_ENDPOINTS]}/${FILES[JS_ENDPOINTS]}" | xargs -d '\n' -P"$JS_FETCH_THREADS" -I{} bash -c '
             url="$1"
             [ -n "$url" ] || exit 0
             hash=$(echo -n "$url" | md5sum | cut -d" " -f1)
@@ -57,7 +58,8 @@ module_run() {
             [ -f "$outfile" ] && { exit 0; }
             content=$(wget -q --no-check-certificate --retry-connrefused --wait=1 --random-wait --timeout=5 --tries=2 -O - "$url")
             [ -n "$content" ] && { echo "// Original URL: $url"; echo "$content"; } > "$outfile"
-        ' _ {} "${DIRS[JS_DOWNLOADED]}" 2>/dev/null || true
+            sleep "$3"
+        ' _ {} "${DIRS[JS_DOWNLOADED]}" "$JS_FETCH_DELAY" 2>/dev/null || true
     fi
 
     # Count results

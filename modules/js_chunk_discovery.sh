@@ -130,6 +130,7 @@ module_run() {
     # Track which bundle files have already been mined so recursive rounds only
     # process newly downloaded chunks.
     declare -A JSC_MINED
+    js_fetch_pacing
 
     local round=0 total_new=0
     while (( round < MAX_ROUNDS )); do
@@ -198,7 +199,7 @@ module_run() {
 
         # Download in parallel, mirroring js_download's fetch and header format
         # so downstream modules (linkfinder, secret_scan) treat them identically.
-        cat "$to_download" | xargs -d '\n' -P10 -I{} bash -c '
+        cat "$to_download" | xargs -d '\n' -P"$JS_FETCH_THREADS" -I{} bash -c '
             url="$1"
             [ -n "$url" ] || exit 0
             hash=$(echo -n "$url" | md5sum | cut -d" " -f1)
@@ -206,7 +207,8 @@ module_run() {
             [ -f "$outfile" ] && exit 0
             content=$(wget -q --no-check-certificate --retry-connrefused --wait=1 --random-wait --timeout=5 --tries=2 -O - "$url")
             [ -n "$content" ] && { echo "// Original URL: $url"; echo "$content"; } > "$outfile"
-        ' _ {} "${DIRS[JS_DOWNLOADED]}" 2>/dev/null || true
+            sleep "$3"
+        ' _ {} "${DIRS[JS_DOWNLOADED]}" "$JS_FETCH_DELAY" 2>/dev/null || true
 
         # Record only the URLs that actually produced a file (non-empty 200s).
         while IFS= read -r url; do

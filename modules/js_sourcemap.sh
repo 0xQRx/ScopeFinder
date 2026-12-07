@@ -39,7 +39,10 @@ module_run() {
     # (handles inline data: maps and relative/absolute .map refs), and also try
     # the conventional "<url>.map" when no reference exists. Reconstructed
     # sources are written per-URL so replays can skip completed work.
-    cat "$SM_URLS" | xargs -d '\n' -P8 -I{} bash -c '
+    js_fetch_pacing
+    # sourcemapper -jsurl makes 2 requests (the JS, then its map); the workers
+    # sleep after each step to stay within the pacing budget.
+    cat "$SM_URLS" | xargs -d '\n' -P"$JS_FETCH_THREADS" -I{} bash -c '
         url="$1"
         [ -n "$url" ] || exit 0
         hash=$(echo -n "$url" | md5sum | cut -d" " -f1)
@@ -53,19 +56,21 @@ module_run() {
 
         # 1) Follow the map referenced by the JS file itself.
         sourcemapper -jsurl "$url" -output "$recon" >/dev/null 2>&1 || true
+        sleep "$4"; sleep "$4"
 
         # 2) Fallback: brute the conventional <url>.map (strip any query first).
         if [ ! -d "$recon" ] || [ -z "$(ls -A "$recon" 2>/dev/null)" ]; then
             base="${url%%\?*}"
             mapfile="${maps}/${hash}.map"
             wget -q --no-check-certificate --timeout=5 --tries=2 -O "$mapfile" "${base}.map" 2>/dev/null || true
+            sleep "$4"
             if [ -s "$mapfile" ] && jq -e "has(\"sources\")" "$mapfile" >/dev/null 2>&1; then
                 sourcemapper -url "$mapfile" -output "$recon" >/dev/null 2>&1 || true
             else
                 rm -f "$mapfile"
             fi
         fi
-    ' _ {} "${DIRS[JS_RECONSTRUCTED]}" "${DIRS[JS_SOURCEMAPS]}" 2>/dev/null || true
+    ' _ {} "${DIRS[JS_RECONSTRUCTED]}" "${DIRS[JS_SOURCEMAPS]}" "$JS_FETCH_DELAY" 2>/dev/null || true
 
     _jsm_split_vendor
 

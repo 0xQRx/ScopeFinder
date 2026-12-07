@@ -201,6 +201,26 @@ live_web_targets_file() {
     fi
 }
 
+# Request pacing for the JS fetch modules (js_download, js_chunk_discovery,
+# js_sourcemap), which fetch many files from the same few hosts in parallel.
+# Sets JS_FETCH_THREADS (parallel workers) and JS_FETCH_DELAY (seconds each
+# worker sleeps after every request), so the combined rate stays at or below
+# SF_JS_RATE requests/second. Defaults match katana's -rl 10.
+#   SF_JS_THREADS=5   parallel workers
+#   SF_JS_RATE=10     max requests/second across all workers (0 = no limit)
+js_fetch_pacing() {
+    local threads="${SF_JS_THREADS:-5}" rate="${SF_JS_RATE:-10}"
+    [[ "$threads" =~ ^[1-9][0-9]*$ ]] || threads=5
+    [[ "$rate" =~ ^[0-9]+([.][0-9]+)?$ ]] || rate=10
+    JS_FETCH_THREADS="$threads"
+    JS_FETCH_DELAY="$(awk -v t="$threads" -v r="$rate" 'BEGIN { if (r + 0 <= 0) print 0; else printf "%.3f", t / r }')"
+    if [[ "$JS_FETCH_DELAY" == "0" ]]; then
+        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), no rate limit (SF_JS_RATE=0)"
+    else
+        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), <= ${rate} req/s (SF_JS_THREADS / SF_JS_RATE)"
+    fi
+}
+
 dedupe_file() {
     local file=$1
     if [[ -f "$file" ]]; then
