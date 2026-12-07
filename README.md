@@ -421,15 +421,25 @@ probed. Generic cloud ranges (AWS/GCP/Azure) are not treated as CDN: a cloud
 VM's extra ports are the target's own services. Set `SF_CDN_PORTS=1` to keep
 every port on CDN hosts too (e.g. an app deliberately served on a CDN alternate port).
 
+### Request rate
+
+`SF_RATE_PER_MIN` (default `120`) caps requests per minute sent to the target by
+httpx (subdomain, URL, ASN and IP probes), katana and the JS fetch modules. These
+modules run one after another, so the cap is the most any of them sends at once.
+httpx and katana get it as `-rl <rate/60>` (rounded down), which spreads requests
+evenly; their per-minute flag `-rlm` is not used above 60/min because it lets the
+whole minute's budget go out in the first seconds. `SF_RATE_PER_MIN=0` removes
+the cap and leaves each tool on its own default.
+
+Lower rates make big scopes slow: at 120/min, httpx needs about 8 minutes per
+1,000 hosts or URLs.
+
 ### JS chunks and source maps
 
-`js_download`, `js_chunk_discovery` and `js_sourcemap` fetch many files from the
-same few hosts, so they share one request budget:
-
-| Variable | Default | Effect |
-|----------|---------|--------|
-| `SF_JS_THREADS` | `5` | Parallel fetch workers |
-| `SF_JS_RATE` | `10` | Max requests/second across all workers (same as katana's `-rl 10`); `0` = no limit |
+`js_download`, `js_chunk_discovery` and `js_sourcemap` fetch in parallel but stay
+within the shared request rate (`SF_RATE_PER_MIN`, see [Request rate](#request-rate)).
+`SF_JS_THREADS` (default `5`) sets the most parallel workers; it is lowered to the
+per-second rate so workers don't fire in bursts (2 at the default 120/min).
 
 `js_chunk_discovery` fetches lazy-loaded JS chunks in two ways. It always fetches
 chunk paths that literally appear in a downloaded bundle. In bundles that contain

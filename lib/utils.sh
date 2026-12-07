@@ -201,23 +201,51 @@ live_web_targets_file() {
     fi
 }
 
-# Request pacing for the JS fetch modules (js_download, js_chunk_discovery,
-# js_sourcemap), which fetch many files from the same few hosts in parallel.
-# Sets JS_FETCH_THREADS (parallel workers) and JS_FETCH_DELAY (seconds each
-# worker sleeps after every request), so the combined rate stays at or below
-# SF_JS_RATE requests/second. Defaults match katana's -rl 10.
-#   SF_JS_THREADS=5   parallel workers
-#   SF_JS_RATE=10     max requests/second across all workers (0 = no limit)
-js_fetch_pacing() {
-    local threads="${SF_JS_THREADS:-5}" rate="${SF_JS_RATE:-10}"
-    [[ "$threads" =~ ^[1-9][0-9]*$ ]] || threads=5
-    [[ "$rate" =~ ^[0-9]+([.][0-9]+)?$ ]] || rate=10
-    JS_FETCH_THREADS="$threads"
-    JS_FETCH_DELAY="$(awk -v t="$threads" -v r="$rate" 'BEGIN { if (r + 0 <= 0) print 0; else printf "%.3f", t / r }')"
-    if [[ "$JS_FETCH_DELAY" == "0" ]]; then
-        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), no rate limit (SF_JS_RATE=0)"
+# Request rate toward the target, shared by httpx, katana and the JS fetch
+# modules (they run one after another, never at the same time).
+#   SF_RATE_PER_MIN=120   max requests/minute; 0 = no limit (tool defaults)
+sf_rate_per_min() {
+    local r="${SF_RATE_PER_MIN:-120}"
+    [[ "$r" =~ ^[0-9]+$ ]] || r=120
+    echo "$r"
+}
+
+# Rate flags for ProjectDiscovery tools (httpx, katana). Uses the per-second
+# flag -rl (rate/60, at least 1): it spreads requests evenly. The per-minute
+# flag -rlm is a bucket refilled once a minute, so the whole minute's budget
+# can go out in the first seconds; it is used only below 60/min, where -rl
+# can't express the rate. Prints nothing for SF_RATE_PER_MIN=0.
+pd_rate_flags() {
+    local rpm; rpm="$(sf_rate_per_min)"
+    (( rpm == 0 )) && return 0
+    if (( rpm >= 60 )); then
+        echo "-rl $(( rpm / 60 ))"
     else
-        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), <= ${rate} req/s (SF_JS_THREADS / SF_JS_RATE)"
+        echo "-rlm $rpm"
+    fi
+}
+
+# Pacing for the JS fetch modules (js_download, js_chunk_discovery,
+# js_sourcemap), which fetch in parallel with xargs. Sets JS_FETCH_THREADS
+# (parallel workers) and JS_FETCH_DELAY (seconds each worker sleeps after
+# every request) so the combined rate stays within SF_RATE_PER_MIN.
+#   SF_JS_THREADS=5   parallel workers
+js_fetch_pacing() {
+    local threads="${SF_JS_THREADS:-5}" rpm
+    [[ "$threads" =~ ^[1-9][0-9]*$ ]] || threads=5
+    rpm="$(sf_rate_per_min)"
+    # More workers than requests/second only adds bursts (they all fire at
+    # once, then all sleep), so cap the workers at the per-second rate.
+    if (( rpm > 0 )); then
+        local per_sec=$(( rpm / 60 )); (( per_sec < 1 )) && per_sec=1
+        (( threads > per_sec )) && threads=$per_sec
+    fi
+    JS_FETCH_THREADS="$threads"
+    JS_FETCH_DELAY="$(awk -v t="$threads" -v r="$rpm" 'BEGIN { if (r <= 0) print 0; else printf "%.3f", t * 60 / r }')"
+    if [[ "$JS_FETCH_DELAY" == "0" ]]; then
+        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), no rate limit (SF_RATE_PER_MIN=0)"
+    else
+        log_info "JS fetch pacing: ${JS_FETCH_THREADS} worker(s), <= ${rpm} req/min (SF_RATE_PER_MIN)"
     fi
 }
 

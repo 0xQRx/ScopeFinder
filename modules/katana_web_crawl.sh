@@ -40,7 +40,7 @@ module_run() {
 
     katana -list "$LIVE_SUBS" \
            -headless -no-sandbox -jc \
-           -d 2 -c 10 -p 2 -rl 10 -rlm 120 -ct 5m -mrs 10485760 \
+           -d 2 -c 10 -p 2 $(pd_rate_flags) -ct 5m -mrs 10485760 \
            -timeout 5 -retry 2 \
            -ss -ssd 2000 \
            -cs "$scope_regex" \
