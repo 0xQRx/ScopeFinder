@@ -421,6 +421,27 @@ probed. Generic cloud ranges (AWS/GCP/Azure) are not treated as CDN: a cloud
 VM's extra ports are the target's own services. Set `SF_CDN_PORTS=1` to keep
 every port on CDN hosts too (e.g. an app deliberately served on a CDN alternate port).
 
+### JS chunks and source maps
+
+`js_chunk_discovery` fetches lazy-loaded JS chunks in two ways. It always fetches
+chunk paths that literally appear in a downloaded bundle. In bundles that contain
+the webpack runtime, it also guesses chunk filenames from the `{id:"hash"}` map
+(`<id>.<hash>.chunk.js` / `<id>.<hash>.js`). Most guesses return 404, so they are
+limited:
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `SF_JS_CHUNK_MAX_ROUNDS` | `3` | Rounds of mining newly downloaded chunks |
+| `SF_JS_CHUNK_MAX_GUESSES_PER_FILE` | `300` | `id:hash` pairs taken from one bundle (2 guesses each); `0` turns guessing off |
+| `SF_JS_CHUNK_MAX_GUESSES` | `2000` | Guessed URLs fetched per round; a warning is logged when the cap is hit |
+
+`js_sourcemap` rebuilds original sources into `urls/artifacts/js_reconstructed_sources/`,
+which `linkfinder_analysis` and `secret_scan` then analyze. Third-party code
+(`node_modules`, `bower_components`) is moved to
+`urls/artifacts/js_reconstructed_vendor/` first: it is kept for manual review but
+not scanned, because it is slow to scan and full of false-positive "secrets".
+Set `SF_JS_SOURCEMAP_KEEP_VENDOR=1` to leave it in place and scan it too.
+
 
 Each run writes its results under `<domain>/` as per-module text files, plus three
 machine-readable artifacts produced by the final `run_summary` module:

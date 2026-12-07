@@ -33,6 +33,7 @@ init_dirs() {
     DIRS[JS_ENDPOINTS]="${domain}/urls/artifacts"
     DIRS[JS_SOURCEMAPS]="${domain}/urls/artifacts/js_sourcemaps"
     DIRS[JS_RECONSTRUCTED]="${domain}/urls/artifacts/js_reconstructed_sources"
+    DIRS[JS_RECONSTRUCTED_VENDOR]="${domain}/urls/artifacts/js_reconstructed_vendor"   # node_modules etc., not scanned
     DIRS[PARAMETERS]="${domain}/urls/parameters"
     DIRS[ASN]="${domain}/asn"
     DIRS[ASN_SMAP]="${domain}/asn/smap_results"

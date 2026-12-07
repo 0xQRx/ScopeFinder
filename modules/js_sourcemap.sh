@@ -67,12 +67,48 @@ module_run() {
         fi
     ' _ {} "${DIRS[JS_RECONSTRUCTED]}" "${DIRS[JS_SOURCEMAPS]}" 2>/dev/null || true
 
+    _jsm_split_vendor
+
     # Count what was recovered.
     local recon_targets src_files
     recon_targets=$(find "${DIRS[JS_RECONSTRUCTED]}" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
     src_files=$(find "${DIRS[JS_RECONSTRUCTED]}" -type f 2>/dev/null | wc -l)
     log_info "Source maps recovered for $recon_targets JS file(s); reconstructed $src_files source file(s) in ${DIRS[JS_RECONSTRUCTED]}/"
 
+    return 0
+}
+
+# Move third-party code (node_modules / bower_components) out of the
+# reconstructed tree into JS_RECONSTRUCTED_VENDOR, keeping the relative path.
+# Source maps usually embed every bundled library; linkfinder_analysis and
+# secret_scan read JS_RECONSTRUCTED, and scanning public library code there
+# costs a lot of time and produces false-positive "secrets" (test keys,
+# example tokens). The vendor tree is kept for manual review.
+# Set SF_JS_SOURCEMAP_KEEP_VENDOR=1 to leave it in place and have it scanned.
+_jsm_split_vendor() {
+    [[ "${SF_JS_SOURCEMAP_KEEP_VENDOR:-0}" == "1" ]] && return 0
+    local root="${DIRS[JS_RECONSTRUCTED]}" vendor="${DIRS[JS_RECONSTRUCTED_VENDOR]}"
+    local moved=0 dir rel
+    while IFS= read -r -d '' dir; do
+        rel="${dir#"$root"/}"
+        mkdir -p "$vendor/$(dirname "$rel")"
+        if [[ -e "$vendor/$rel" ]]; then
+            # A replay already moved part of this tree: merge, then drop the source.
+            cp -a "$dir/." "$vendor/$rel/" 2>/dev/null && rm -rf "$dir"
+        else
+            mv "$dir" "$vendor/$rel"
+        fi
+        moved=$((moved + 1))
+    done < <(find "$root" -mindepth 2 -type d \( -name node_modules -o -name bower_components \) -prune -print0 2>/dev/null)
+
+    if (( moved > 0 )); then
+        log_info "Moved $moved third-party source folder(s) (node_modules etc.) to ${vendor}/ - not scanned (SF_JS_SOURCEMAP_KEEP_VENDOR=1 to keep them in)"
+    fi
+    # A reconstruction that held only library code is now empty: leave a marker
+    # so the replay check above still treats it as done.
+    while IFS= read -r -d '' dir; do
+        [[ -z "$(ls -A "$dir" 2>/dev/null)" ]] && : > "$dir/.vendor_only"
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
     return 0
 }
 
